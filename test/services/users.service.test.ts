@@ -67,17 +67,47 @@ describe('UsersService', () => {
     assert.strictEqual(rows.length, 1, 'must not insert anything');
   });
 
-  test('getUsers - should return every user', async () => {
+  test('getUsers - should return the first page and the total by default', async () => {
     const created = await service.createUser(userInput('users-service-list@example.com'));
 
-    const users = await service.getUsers();
+    const { items, total } = await service.getUsers();
     const { count } = await database
       .selectFrom('users')
       .select((eb) => eb.fn.countAll<string>().as('count'))
       .executeTakeFirstOrThrow();
 
-    assert.strictEqual(users.length, Number(count));
-    assert.ok(users.some((user) => user.id === created.id));
+    assert.strictEqual(total, Number(count));
+    assert.strictEqual(items.length, total, 'fewer users than one page: all of them are returned');
+    assert.ok(items.some((user) => user.id === created.id));
+  });
+
+  test('getUsers - should return pages that do not overlap, oldest registration first', async () => {
+    for (const name of ['a', 'b', 'c']) {
+      await service.createUser(userInput(`users-service-page-${name}@example.com`));
+    }
+    const everyone = await database
+      .selectFrom('users')
+      .select('id')
+      .orderBy('dateOfRegistration', 'asc')
+      .orderBy('id', 'asc')
+      .execute();
+
+    const first = await service.getUsers({ page: 1, limit: 2 });
+    const second = await service.getUsers({ page: 2, limit: 2 });
+
+    assert.strictEqual(first.total, everyone.length, 'the total counts every user, not the page');
+    assert.strictEqual(second.total, everyone.length);
+    assert.deepStrictEqual(
+      [...first.items, ...second.items].map((user) => user.id),
+      everyone.slice(0, 4).map((user) => user.id)
+    );
+  });
+
+  test('getUsers - should return an empty page past the last user', async () => {
+    const { items, total } = await service.getUsers({ page: 1000, limit: 100 });
+
+    assert.deepStrictEqual(items, []);
+    assert.ok(total > 0, 'the total is still reported');
   });
 
   test('getUserById - should return the user when it exists', async () => {

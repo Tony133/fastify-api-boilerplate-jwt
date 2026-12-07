@@ -55,7 +55,7 @@ export function buildLoggerOptions(
 
 // Centralized configuration
 export const options: AppOptions = {
-  bodyLimit: 1048576 * 50,
+  bodyLimit: 1048576,
   logger: buildLoggerOptions(process.env.LOG_LEVEL),
   ajv: {
     customOptions: {

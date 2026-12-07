@@ -1,7 +1,12 @@
 import { Kysely } from 'kysely';
 import { HashingService } from '../../shared/hashing/hashing.service';
 import { httpErrors } from '@fastify/sensible';
-import { CreateUserDto, UpdateUserDto } from './users.schema';
+import {
+  CreateUserDto,
+  UpdateUserDto,
+  PaginationParams,
+  DEFAULT_PAGE_SIZE
+} from './users.schema';
 import { Database } from './users.model';
 
 export class UsersService {
@@ -36,8 +41,32 @@ export class UsersService {
       .executeTakeFirstOrThrow();
   }
 
-  public async getUsers() {
-    return await this.db.selectFrom('users').selectAll().execute();
+  /**
+   * One page of users plus the total count. The page size is always bounded
+   * (the route validates `limit`): the query never loads the whole table in
+   * memory and the response never grows with it.
+   */
+  public async getUsers({
+    page = 1,
+    limit = DEFAULT_PAGE_SIZE
+  }: Partial<PaginationParams> = {}) {
+    const [items, { count }] = await Promise.all([
+      this.db
+        .selectFrom('users')
+        .selectAll()
+        // `id` breaks ties between equal dates, so pages never overlap
+        .orderBy('dateOfRegistration', 'asc')
+        .orderBy('id', 'asc')
+        .limit(limit)
+        .offset((page - 1) * limit)
+        .execute(),
+      this.db
+        .selectFrom('users')
+        .select((eb) => eb.fn.countAll<string>().as('count'))
+        .executeTakeFirstOrThrow()
+    ]);
+
+    return { items, total: Number(count) };
   }
 
   public async getUserById(id: string) {
