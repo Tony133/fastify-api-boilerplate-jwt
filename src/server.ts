@@ -5,7 +5,7 @@ import app, { options } from './app';
 // Load .env file
 try {
   process.loadEnvFile();
-} catch (err) {
+} catch {
   // .env is optional
 }
 

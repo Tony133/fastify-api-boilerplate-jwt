@@ -26,7 +26,7 @@ describe('Authentication Routes', () => {
     if (app) await app.close();
   });
 
-  test('should successfully login with valid credentials', async (t) => {
+  test('should successfully login with valid credentials', async () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/authentication/login',
@@ -44,7 +44,7 @@ describe('Authentication Routes', () => {
     assert.ok(payload.userData, 'Should contain userData');
   });
 
-  test('should return 401 for invalid credentials', async (t) => {
+  test('should return 401 for invalid credentials', async () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/authentication/login',

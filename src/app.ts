@@ -12,8 +12,26 @@ export interface AppOptions
   extends FastifyServerOptions,
     Partial<AutoloadPluginOptions> {}
 
-/** Pino options for the given level; pretty-printed only at `debug`. */
-export function buildLoggerOptions(level: string | undefined) {
+/** True when the module can be loaded from this installation. */
+export function isModuleAvailable(name: string): boolean {
+  try {
+    require.resolve(name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pino options for the given level; pretty-printed only at `debug`, and only
+ * when pino-pretty is installed. It is a devDependency: the Docker image ships
+ * production dependencies only, there `LOG_LEVEL=debug` logs plain JSON instead
+ * of failing at startup.
+ */
+export function buildLoggerOptions(
+  level: string | undefined,
+  prettyAvailable: boolean = isModuleAvailable('pino-pretty')
+) {
   return {
     level: level || 'info',
     formatters: {
@@ -22,7 +40,7 @@ export function buildLoggerOptions(level: string | undefined) {
       }
     },
     transport:
-      level === 'debug'
+      level === 'debug' && prettyAvailable
         ? {
             target: 'pino-pretty',
             options: {

@@ -13,7 +13,7 @@ describe('Root and Secure Routes', () => {
     if (app) await app.close();
   });
 
-  test('GET api/ - should return the welcome message', async (t) => {    
+  test('GET api/ - should return the welcome message', async () => {
     const response = await app.inject({
       method: 'GET',
       url: '/api/'

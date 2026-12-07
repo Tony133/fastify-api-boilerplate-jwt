@@ -12,7 +12,7 @@ const forgotPasswordRoutes: FastifyPluginAsyncTypebox = async (
       // Each call sends an email and rotates a password: keep it tight
       config: { rateLimit: { max: 5, timeWindow: '15 minutes' } }
     },
-    async function (request, reply) {
+    async function (request) {
       return await fastify.forgotPasswordService.forgotPassword(request.body);
     }
   );

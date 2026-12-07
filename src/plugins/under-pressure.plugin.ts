@@ -16,14 +16,29 @@ export async function databaseHealthCheck(fastify: FastifyInstance): Promise<boo
 
 async function underPressurePlugin(fastify: FastifyInstance) {
   await fastify.register(fastifyUnderPressure, {
+    // Load is shed on event loop signals only. There are deliberately no
+    // maxHeapUsedBytes / maxRssBytes thresholds: Node.js uses the memory it is
+    // given, so memory alone is not a reason to refuse requests (see
+    // https://www.platformatichq.com/node-principles). Memory is exported by
+    // GET /metrics and must be alerted on from there, the container memory
+    // limit stays the hard stop.
     maxEventLoopDelay: 1000,
-    maxHeapUsedBytes: 100_000_000,
-    maxRssBytes: 1_000_000_000,
     maxEventLoopUtilization: 0.98,
     message: 'Server under heavy load, please try again later.',
     retryAfter: 50,
     healthCheck: () => databaseHealthCheck(fastify),
-    healthCheckInterval: 5000
+    healthCheckInterval: 5000,
+    // GET /health -> 200 { status: 'ok' }, 503 when the event loop is under
+    // pressure or the database does not answer. Meant for load balancers,
+    // Docker HEALTHCHECK and Kubernetes probes: no authentication, no rate limit.
+    exposeStatusRoute: {
+      url: '/health',
+      routeOpts: {
+        logLevel: 'warn',
+        config: { rateLimit: false }
+      },
+      routeSchemaOpts: { hide: true }
+    }
   });
 }
 

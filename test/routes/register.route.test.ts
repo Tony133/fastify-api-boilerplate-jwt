@@ -13,7 +13,7 @@ describe('Register Routes', async () => {
     if (app) await app.close();
   });
 
-  test('should successfully register a new user', async (t) => {
+  test('should successfully register a new user', async () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/register',
