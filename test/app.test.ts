@@ -1,6 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import { buildLoggerOptions, isModuleAvailable } from '../src/app';
+import Fastify from 'fastify';
+import { buildLoggerOptions, isModuleAvailable, options } from '../src/app';
 import { build } from './helper';
 
 describe('buildLoggerOptions', () => {
@@ -32,6 +33,33 @@ describe('buildLoggerOptions', () => {
   test('isModuleAvailable - should tell installed modules from missing ones', () => {
     assert.strictEqual(isModuleAvailable('pino-pretty'), true);
     assert.strictEqual(isModuleAvailable('a-module-that-is-not-installed'), false);
+  });
+});
+
+describe('server options', () => {
+  test('should reject request bodies larger than 1 MiB before parsing them', async (t) => {
+    // Same options server.ts starts with (the logger is silenced)
+    const app = Fastify({ ...options, logger: false });
+    t.after(() => app.close());
+    app.post('/echo', async (request) => {
+      return { length: (request.body as { data: string }).data.length };
+    });
+
+    const accepted = await app.inject({
+      method: 'POST',
+      url: '/echo',
+      payload: { data: 'x'.repeat(512 * 1024) }
+    });
+    const rejected = await app.inject({
+      method: 'POST',
+      url: '/echo',
+      payload: { data: 'x'.repeat(1024 * 1024) }
+    });
+
+    assert.strictEqual(accepted.statusCode, 200);
+    assert.deepStrictEqual(JSON.parse(accepted.payload), { length: 512 * 1024 });
+    assert.strictEqual(rejected.statusCode, 413);
+    assert.strictEqual(JSON.parse(rejected.payload).code, 'FST_ERR_CTP_BODY_TOO_LARGE');
   });
 });
 

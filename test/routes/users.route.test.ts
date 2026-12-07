@@ -34,8 +34,7 @@ describe('Users Routes', () => {
     assert.strictEqual(payload.email, 'john.doe@example.com');
   });
 
-  test('GET / - should return a list of all users', async (t: TestContext) => {
-    const app = await build(t);
+  test('GET / - should return the first page of users and the total in X-Total-Count', async () => {
     const token = app.jwt.sign({ sub: 'admin-id', role: 'ADMIN' });
 
     const response = await app.inject({
@@ -47,6 +46,59 @@ describe('Users Routes', () => {
     assert.strictEqual(response.statusCode, 200);
     const payload = JSON.parse(response.payload);
     assert.ok(Array.isArray(payload), 'Response should be an array of users');
+    assert.ok(payload.length >= 1 && payload.length <= 20, 'default page size is 20');
+    assert.strictEqual(payload[0].password, undefined, 'passwords are never returned');
+
+    const { count } = await app.database
+      .selectFrom('users')
+      .select((eb: any) => eb.fn.countAll().as('count'))
+      .executeTakeFirstOrThrow();
+    assert.strictEqual(response.headers['x-total-count'], String(count));
+  });
+
+  test('GET / - should paginate with page and limit', async () => {
+    const token = app.jwt.sign({ sub: 'admin-id', role: 'ADMIN' });
+    const headers = { authorization: `Bearer ${token}` };
+    for (const name of ['one', 'two']) {
+      await app.inject({
+        method: 'POST',
+        url: '/api/users/',
+        headers,
+        payload: {
+          firstName: 'Page',
+          lastName: 'User',
+          email: `users-route-page-${name}@example.com`,
+          password: 'Password123!'
+        }
+      });
+    }
+
+    const first = await app.inject({ method: 'GET', url: '/api/users/?page=1&limit=1', headers });
+    const second = await app.inject({ method: 'GET', url: '/api/users/?page=2&limit=1', headers });
+
+    assert.strictEqual(first.statusCode, 200);
+    assert.strictEqual(second.statusCode, 200);
+    const [firstUser] = JSON.parse(first.payload);
+    const [secondUser] = JSON.parse(second.payload);
+    assert.strictEqual(JSON.parse(first.payload).length, 1);
+    assert.strictEqual(JSON.parse(second.payload).length, 1);
+    assert.notStrictEqual(firstUser.id, secondUser.id, 'pages do not overlap');
+    assert.ok(Number(first.headers['x-total-count']) >= 2, 'the total counts every user');
+    assert.strictEqual(first.headers['x-total-count'], second.headers['x-total-count']);
+  });
+
+  test('GET / - should reject a page size above the maximum and invalid values', async () => {
+    const token = app.jwt.sign({ sub: 'admin-id', role: 'ADMIN' });
+
+    for (const query of ['limit=101', 'limit=0', 'page=0', 'limit=abc', 'page=1.5']) {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/users/?${query}`,
+        headers: { authorization: `Bearer ${token}` }
+      });
+
+      assert.strictEqual(response.statusCode, 400, `${query} must be rejected`);
+    }
   });
 
   test('GET /:id - should return 404 for a non-existent user ID', async (t: TestContext) => {

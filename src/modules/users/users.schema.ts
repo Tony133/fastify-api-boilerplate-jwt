@@ -77,14 +77,48 @@ export const createUserSchema = {
   }
 };
 
+/** Largest page a client can ask for: the size of a response stays bounded. */
+export const MAX_PAGE_SIZE = 100;
+export const DEFAULT_PAGE_SIZE = 20;
+
+export const PaginationQuery = Type.Object(
+  {
+    page: Type.Optional(
+      Type.Integer({
+        minimum: 1,
+        default: 1,
+        description: 'Page number, starting from 1'
+      })
+    ),
+    limit: Type.Optional(
+      Type.Integer({
+        minimum: 1,
+        maximum: MAX_PAGE_SIZE,
+        default: DEFAULT_PAGE_SIZE,
+        description: 'Number of users per page'
+      })
+    )
+  },
+  {
+    description: 'Pagination parameters'
+  }
+);
+
 export const getAllUsersSchema = {
   tags: ['users'],
-  summary: 'Get all users',
-  description: 'Get all users',
+  summary: 'Get users',
+  description:
+    'Get a page of users, oldest registration first. The total number of users ' +
+    'is returned in the `X-Total-Count` response header.',
+  querystring: PaginationQuery,
   response: {
     401: ErrorResponse,
     403: ErrorResponse,
-    200: Type.Array(UserResponse),
+    200: Type.Array(UserResponse, {
+      maxItems: MAX_PAGE_SIZE,
+      description: 'One page of users'
+    }),
+    400: ErrorResponse,
     500: ErrorResponse
   }
 };
@@ -150,6 +184,7 @@ export const deleteUserSchema = {
 
 export type User = Static<typeof UserBodySchema>;
 export type UserParams = Static<typeof getUserSchema.params>;
+export type PaginationParams = Static<typeof PaginationQuery>;
 export type UserResponseSchema = Static<typeof UserResponse>;
 export type CreateUserBody = Static<typeof createUserSchema.body>;
 export type UpdateUserBody = Static<typeof updateUserSchema.body>;

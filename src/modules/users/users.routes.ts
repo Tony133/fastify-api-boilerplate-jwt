@@ -7,7 +7,8 @@ import {
   deleteUserSchema,
   CreateUserDto,
   UpdateUserDto,
-  UserParams
+  UserParams,
+  PaginationParams
 } from "./users.schema";
 import { FastifyInstance } from "fastify";
 import { Role } from "../../shared/enums/role.enum";
@@ -29,15 +30,16 @@ const usersRoutes: FastifyPluginAsyncTypebox = async (fastify: FastifyInstance) 
     }
   );
 
-  fastify.get(
+  fastify.get<{ Querystring: PaginationParams }>(
     "/",
     {
       preHandler: [fastify.checkToken, fastify.checkRole(Role.ADMIN)],
       schema: getAllUsersSchema
     },
-    async (_, reply) => {
-      const users = await fastify.usersService.getUsers();
-      return reply.send(users);
+    async (request, reply) => {
+      // `page` and `limit` are validated and defaulted by the schema
+      const { items, total } = await fastify.usersService.getUsers(request.query);
+      return reply.header("X-Total-Count", total).send(items);
     }
   );
 

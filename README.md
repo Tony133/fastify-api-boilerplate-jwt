@@ -126,6 +126,20 @@ scrape_configs:
       - targets: ['localhost:3000']
 ```
 
+## Request limits and pagination
+
+- Request bodies are limited to 1 MiB (`bodyLimit` in `src/app.ts`); larger requests are refused
+  with `413` before being parsed. JSON is parsed on the main thread, so the limit also bounds how
+  long a single request can keep the event loop busy. A route that needs more can raise it with
+  the `bodyLimit` route option.
+- `GET /api/users` returns one page at a time: `page` (default `1`) and `limit` (default `20`,
+  maximum `100`). The response body is still an array of users, the total number of users is in
+  the `X-Total-Count` response header.
+
+```sh
+curl -i -H "Authorization: Bearer <token>" "http://localhost:3000/api/users?page=2&limit=50"
+```
+
 ## Url Swagger for Api Documentation
 
 ```text
