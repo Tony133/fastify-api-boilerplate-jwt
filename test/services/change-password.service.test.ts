@@ -1,83 +1,82 @@
-import { test, describe } from 'node:test';
+import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert';
+import { randomUUID } from 'node:crypto';
+import { Kysely } from 'kysely';
 import { ChangePasswordService } from '../../src/modules/change-password/change-password.service';
+import { HashingService } from '../../src/shared/hashing/hashing.service';
+import { Database } from '../../src/modules/users/users.model';
+import { buildDatabase } from '../helper';
 
+// Runs against the real test database (see buildDatabase in ../helper).
 describe('ChangePasswordService', () => {
+  const hashing = new HashingService();
+  const oldPassword = 'OldPassword123!';
+  let database: Kysely<Database>;
   let service: ChangePasswordService;
+  let userId: string;
+
+  const storedPassword = async () =>
+    (
+      await database
+        .selectFrom('users')
+        .select('password')
+        .where('id', '=', userId)
+        .executeTakeFirstOrThrow()
+    ).password;
+
+  before(async () => {
+    database = await buildDatabase();
+    service = new ChangePasswordService(database, hashing);
+
+    const user = await database
+      .insertInto('users')
+      .values({
+        firstName: 'Mario',
+        lastName: 'Rossi',
+        email: 'change-password-service@example.com',
+        password: await hashing.hash(oldPassword),
+        roles: ['USER']
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    userId = user.id;
+  });
+
+  after(async () => {
+    await database.destroy();
+  });
 
   test('changePassword - should throw error if old password is wrong', async () => {
-    const mockDb: any = {
-      selectFrom: () => mockDb,
-      select: () => mockDb,
-      where: () => mockDb,
-      executeTakeFirst: async () => ({ id: '1', password: 'hashed_old' })
-    };
-
-    const mockHashing: any = {
-      compare: async () => false
-    };
-
-    service = new ChangePasswordService(mockDb, mockHashing);
-
-    try {
-      await service.changePassword('1', {
-        oldPassword: 'wrong',
-        newPassword: 'new123456'
-      });
-      assert.fail('Should have thrown an error');
-    } catch (err: any) {
-      assert.strictEqual(err.message, 'Old password does not match');
-      assert.strictEqual(err.statusCode, 400);
-    }
+    await assert.rejects(
+      service.changePassword(userId, { oldPassword: 'wrong', newPassword: 'new123456' }),
+      (err: any) => {
+        assert.strictEqual(err.message, 'Old password does not match');
+        assert.strictEqual(err.statusCode, 400);
+        return true;
+      }
+    );
+    assert.strictEqual(
+      await hashing.compare(oldPassword, await storedPassword()),
+      true,
+      'password must stay unchanged'
+    );
   });
 
   test('changePassword - should successfully change password when data is correct', async () => {
-    const mockDbSuccess: any = {
-      selectFrom: () => mockDbSuccess,
-      select: () => mockDbSuccess,
-      where: () => mockDbSuccess,
-      executeTakeFirst: async () => ({ id: '1', password: 'hashed_old' }),
-      updateTable: () => mockDbSuccess,
-      set: () => mockDbSuccess,
-      execute: async () => {}
-    };
-
-    const mockHashingSuccess: any = {
-      compare: async () => true,
-      hash: async () => 'new_hashed_password'
-    };
-
-    const serviceSuccess = new ChangePasswordService(
-      mockDbSuccess,
-      mockHashingSuccess
-    );
-    const result = await serviceSuccess.changePassword('1', {
-      oldPassword: 'correct_old',
+    const result = await service.changePassword(userId, {
+      oldPassword,
       newPassword: 'new_secure_password'
     });
 
     assert.strictEqual(result.success, true);
     assert.strictEqual(result.message, 'Password updated successfully');
+    assert.strictEqual(await hashing.compare('new_secure_password', await storedPassword()), true);
   });
 
   test('changePassword - should throw 404 if user is not found', async () => {
-    const mockDbNoUser: any = {
-      selectFrom: () => mockDbNoUser,
-      select: () => mockDbNoUser,
-      where: () => mockDbNoUser,
-      executeTakeFirst: async () => undefined
-    };
-
-    const serviceNoUser = new ChangePasswordService(mockDbNoUser, {} as any);
-
-    try {
-      await serviceNoUser.changePassword('999', {
-        oldPassword: 'any',
-        newPassword: 'any'
-      });
-      assert.fail('Should have thrown 404');
-    } catch (err: any) {
-      assert.strictEqual(err.statusCode, 404);
-    }
+    await assert.rejects(
+      service.changePassword(randomUUID(), { oldPassword: 'any', newPassword: 'any' }),
+      { statusCode: 404 }
+    );
   });
 });

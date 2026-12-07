@@ -7,6 +7,29 @@ on:
     branches: [main]
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Checkout code
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Audit production dependencies
+        # Fails on high and critical advisories in what is shipped; lower
+        # severities and devDependencies are left to Dependabot.
+        run: npm audit --omit=dev --audit-level=high
+
   build:
     runs-on: ubuntu-latest
 
@@ -83,3 +106,62 @@ jobs:
           kill $SERVER_PID || true
           cat server.log
           test "$STATUS" = "200"
+
+  docker:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test_user -d test_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Checkout code
+
+      - name: Build the image
+        run: docker build -t fastify-api-boilerplate-jwt:ci .
+
+      - name: Smoke-test the container (production dependencies only)
+        # LOG_LEVEL=debug on purpose: pino-pretty is not in the image and the
+        # server must start anyway.
+        run: |
+          docker run -d --name app --network host \
+            -e LOG_LEVEL=debug \
+            -e SECRET_KEY_JWT=ci-only-secret-do-not-use-in-production \
+            -e SWAGGER_USER=swagger \
+            -e SWAGGER_PASSWORD=swagger \
+            -e DB_HOST=127.0.0.1 \
+            -e DB_PORT=5432 \
+            -e DB_USER=test_user \
+            -e DB_PASSWORD=test_password \
+            -e DB_NAME=test_db \
+            -e EMAIL_HOST=localhost \
+            -e EMAIL_PORT=2525 \
+            -e EMAIL_AUTH_USER= \
+            -e EMAIL_AUTH_PASSWORD= \
+            -e EMAIL_FROM_NAME=CI \
+            -e EMAIL_FROM_EMAIL=ci@example.com \
+            fastify-api-boilerplate-jwt:ci
+          for i in $(seq 1 20); do
+            curl -sf http://127.0.0.1:3000/health > /dev/null && break
+            sleep 1
+          done
+          HEALTH=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/health)
+          API=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/)
+          METRICS=$(curl -s -o /dev/null -w '%{http_code}' -u swagger:swagger http://127.0.0.1:3000/metrics)
+          docker logs app
+          docker rm -f app
+          test "$HEALTH" = "200"
+          test "$API" = "200"
+          test "$METRICS" = "200"

@@ -89,7 +89,7 @@ const authenticationRoutes: FastifyPluginAsyncTypebox = async (
         decodedToken = await fastify.jwt.verify<RefreshTokenPayload & VerifyPayloadType>(
           request.body.refreshToken
         );
-      } catch (error) {
+      } catch {
         return reply.status(401).send({
           statusCode: 401,
           error: 'Unauthorized',
@@ -111,7 +111,7 @@ const authenticationRoutes: FastifyPluginAsyncTypebox = async (
         const user = await fastify.authenticationService.getUserData(decodedToken.sub);
         const tokens = issueTokens(user);
         return reply.status(200).send(tokens);
-      } catch (error) {
+      } catch {
         return reply.status(401).send({
           statusCode: 401,
           error: 'Unauthorized',

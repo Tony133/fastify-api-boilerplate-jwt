@@ -16,7 +16,9 @@
     "test": "npm run build:test && c8 node --env-file-if-exists=.env.test --test --test-concurrency=1 \"dist-test/test/**/*.test.js\"",
     "test:coverage": "npm run build:test && c8 --reporter=html --reporter=text node --env-file-if-exists=.env.test --test --test-concurrency=1 \"dist-test/test/**/*.test.js\"",
     "prepare": "husky",
-    "build:test": "tsc -p test/tsconfig.json"
+    "build:test": "tsc -p test/tsconfig.json",
+    "lint": "oxlint --deny-warnings",
+    "lint:fix": "oxlint --fix"
   },
   "keywords": [
     "fastify",
@@ -57,6 +59,7 @@
     "concurrently": "^10.1.0",
     "fastify-tsconfig": "^3.0.0",
     "husky": "^9.1.7",
+    "oxlint": "^1.97.0",
     "pino-pretty": "^13.2.0",
     "tslib": "^2.9.1",
     "tsx": "^4.23.15",

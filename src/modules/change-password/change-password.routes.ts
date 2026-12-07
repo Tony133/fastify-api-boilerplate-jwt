@@ -14,7 +14,7 @@ const changePasswordRoutes: FastifyPluginAsyncTypebox = async (
       schema: changePasswordSchema,
       preHandler: [fastify.checkToken]
     },
-    async function (request, reply) {
+    async function (request) {
       const userId = request.user.sub;
       return await fastify.changePasswordService.changePassword(userId, request.body);
     }

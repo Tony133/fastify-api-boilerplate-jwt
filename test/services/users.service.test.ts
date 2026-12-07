@@ -1,95 +1,93 @@
-import { test, describe } from 'node:test';
+import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert';
+import { randomUUID } from 'node:crypto';
+import { Kysely } from 'kysely';
 import { UsersService } from '../../src/modules/users/users.service';
+import { HashingService } from '../../src/shared/hashing/hashing.service';
+import { Database } from '../../src/modules/users/users.model';
+import { buildDatabase } from '../helper';
 
-/**
- * Minimal chainable Kysely mock. Every builder method returns the mock itself;
- * the terminal methods (`execute*`) are configurable per test and record what
- * was passed to `values()` / `set()` so assertions can inspect them.
- */
-function createMockDb(overrides: Record<string, any> = {}) {
-  const calls: { values?: any; set?: any } = {};
-  const mockDb: any = {
-    calls,
-    selectFrom: () => mockDb,
-    select: () => mockDb,
-    selectAll: () => mockDb,
-    insertInto: () => mockDb,
-    updateTable: () => mockDb,
-    deleteFrom: () => mockDb,
-    where: () => mockDb,
-    returningAll: () => mockDb,
-    values: (v: any) => { calls.values = v; return mockDb; },
-    set: (v: any) => { calls.set = v; return mockDb; },
-    execute: async () => [],
-    executeTakeFirst: async () => undefined,
-    executeTakeFirstOrThrow: async () => ({}),
-    ...overrides
-  };
-  return mockDb;
-}
-
-const mockHashing: any = {
-  hash: async (plain: string) => `hashed(${plain})`,
-  compare: async () => true
-};
-
-const userInput = {
-  firstName: 'Mario',
-  lastName: 'Rossi',
-  email: 'mario.rossi@example.com',
-  password: 'Password123!'
-};
-
+// Runs against the real test database (see buildDatabase in ../helper).
 describe('UsersService', () => {
-  test('createUser - should throw 409 if the email is already in use', async () => {
-    const mockDb = createMockDb({
-      executeTakeFirst: async () => ({ id: 'existing-id' })
-    });
-    const service = new UsersService(mockDb, mockHashing);
+  const hashing = new HashingService();
+  let database: Kysely<Database>;
+  let service: UsersService;
 
-    await assert.rejects(service.createUser(userInput), (err: any) => {
+  const userInput = (email: string) => ({
+    firstName: 'Mario',
+    lastName: 'Rossi',
+    email,
+    password: 'Password123!'
+  });
+
+  before(async () => {
+    database = await buildDatabase();
+    service = new UsersService(database, hashing);
+  });
+
+  after(async () => {
+    await database.destroy();
+  });
+
+  test('createUser - should hash the password and assign the USER role', async () => {
+    const input = userInput('users-service-create@example.com');
+
+    const created = await service.createUser(input);
+
+    assert.ok(created.id);
+    assert.strictEqual(created.email, input.email);
+    assert.notStrictEqual(created.password, input.password, 'plain password must never be stored');
+    assert.strictEqual(await hashing.compare(input.password, created.password), true);
+    assert.deepStrictEqual(created.roles, ['USER']);
+    assert.ok(created.dateOfRegistration instanceof Date);
+
+    const stored = await database
+      .selectFrom('users')
+      .selectAll()
+      .where('id', '=', created.id)
+      .executeTakeFirstOrThrow();
+    assert.strictEqual(stored.email, input.email);
+  });
+
+  test('createUser - should throw 409 if the email is already in use', async () => {
+    const input = userInput('users-service-duplicate@example.com');
+    await service.createUser(input);
+
+    await assert.rejects(service.createUser(input), (err: any) => {
       assert.strictEqual(err.statusCode, 409);
       assert.strictEqual(err.message, 'Email already in use');
       return true;
     });
-    assert.strictEqual(mockDb.calls.values, undefined, 'must not insert anything');
-  });
 
-  test('createUser - should hash the password and assign the USER role', async () => {
-    const mockDb = createMockDb({
-      executeTakeFirst: async () => undefined,
-      executeTakeFirstOrThrow: async () => ({ id: 'new-id', ...mockDb.calls.values })
-    });
-    const service = new UsersService(mockDb, mockHashing);
-
-    const created = await service.createUser(userInput);
-
-    assert.strictEqual(created.id, 'new-id');
-    assert.strictEqual(mockDb.calls.values.password, 'hashed(Password123!)');
-    assert.notStrictEqual(mockDb.calls.values.password, userInput.password, 'plain password must never be stored');
-    assert.deepStrictEqual(mockDb.calls.values.roles, ['USER']);
-    assert.ok(mockDb.calls.values.dateOfRegistration instanceof Date);
+    const rows = await database
+      .selectFrom('users')
+      .select('id')
+      .where('email', '=', input.email)
+      .execute();
+    assert.strictEqual(rows.length, 1, 'must not insert anything');
   });
 
   test('getUsers - should return every user', async () => {
-    const users = [{ id: '1' }, { id: '2' }];
-    const service = new UsersService(createMockDb({ execute: async () => users }), mockHashing);
+    const created = await service.createUser(userInput('users-service-list@example.com'));
 
-    assert.deepStrictEqual(await service.getUsers(), users);
+    const users = await service.getUsers();
+    const { count } = await database
+      .selectFrom('users')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .executeTakeFirstOrThrow();
+
+    assert.strictEqual(users.length, Number(count));
+    assert.ok(users.some((user) => user.id === created.id));
   });
 
   test('getUserById - should return the user when it exists', async () => {
-    const user = { id: '1', email: 'a@b.c' };
-    const service = new UsersService(createMockDb({ executeTakeFirst: async () => user }), mockHashing);
+    const created = await service.createUser(userInput('users-service-get@example.com'));
 
-    assert.deepStrictEqual(await service.getUserById('1'), user);
+    assert.deepStrictEqual(await service.getUserById(created.id), created);
   });
 
   test('getUserById - should throw 404 when the user does not exist', async () => {
-    const service = new UsersService(createMockDb(), mockHashing);
-
-    await assert.rejects(service.getUserById('missing'), (err: any) => {
+    await assert.rejects(service.getUserById(randomUUID()), (err: any) => {
       assert.strictEqual(err.statusCode, 404);
       assert.strictEqual(err.message, 'User not found');
       return true;
@@ -97,45 +95,32 @@ describe('UsersService', () => {
   });
 
   test('updateUser - should update and return the user', async () => {
-    const mockDb = createMockDb({
-      executeTakeFirst: async () => ({ id: '1' }),
-      executeTakeFirstOrThrow: async () => ({ id: '1', firstName: 'Luigi' })
-    });
-    const service = new UsersService(mockDb, mockHashing);
+    const created = await service.createUser(userInput('users-service-update@example.com'));
 
-    const updated = await service.updateUser('1', { firstName: 'Luigi' });
+    const updated = await service.updateUser(created.id, { firstName: 'Tony' });
 
-    assert.strictEqual(updated.firstName, 'Luigi');
-    assert.deepStrictEqual(mockDb.calls.set, { firstName: 'Luigi' });
+    assert.strictEqual(updated.firstName, 'Tony');
+    assert.strictEqual(updated.lastName, created.lastName, 'other fields are untouched');
+    assert.strictEqual((await service.getUserById(created.id)).firstName, 'Tony');
   });
 
   test('updateUser - should throw 404 when the user does not exist', async () => {
-    const mockDb = createMockDb();
-    const service = new UsersService(mockDb, mockHashing);
-
-    await assert.rejects(service.updateUser('missing', { firstName: 'X' }), (err: any) => {
+    await assert.rejects(service.updateUser(randomUUID(), { firstName: 'X' }), (err: any) => {
       assert.strictEqual(err.statusCode, 404);
       return true;
     });
-    assert.strictEqual(mockDb.calls.set, undefined, 'must not run the update');
   });
 
-  test('deleteUser - should resolve when a row was deleted', async () => {
-    const service = new UsersService(
-      createMockDb({ executeTakeFirst: async () => ({ numDeletedRows: 1n }) }),
-      mockHashing
-    );
+  test('deleteUser - should delete the user', async () => {
+    const created = await service.createUser(userInput('users-service-delete@example.com'));
 
-    await assert.doesNotReject(service.deleteUser('1'));
+    await service.deleteUser(created.id);
+
+    await assert.rejects(service.getUserById(created.id), { statusCode: 404 });
   });
 
   test('deleteUser - should throw 404 when no row was deleted', async () => {
-    const service = new UsersService(
-      createMockDb({ executeTakeFirst: async () => ({ numDeletedRows: 0n }) }),
-      mockHashing
-    );
-
-    await assert.rejects(service.deleteUser('missing'), (err: any) => {
+    await assert.rejects(service.deleteUser(randomUUID()), (err: any) => {
       assert.strictEqual(err.statusCode, 404);
       assert.strictEqual(err.message, 'User not found');
       return true;

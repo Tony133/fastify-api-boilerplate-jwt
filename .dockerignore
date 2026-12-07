@@ -1,0 +1,11 @@
+.git
+.github
+.husky
+node_modules
+dist
+dist-test
+coverage
+*.log
+# Configuration is injected at run time (docker run --env-file / -e), never baked in
+.env
+.env.*

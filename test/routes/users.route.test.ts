@@ -13,7 +13,7 @@ describe('Users Routes', () => {
     if (app) await app.close();
   });
 
-  test('POST / - should create a new user when authenticated', async (t: TestContext) => {
+  test('POST / - should create a new user when authenticated', async () => {
 
     const token = app.jwt.sign({ sub: 'admin-id', role: 'ADMIN' });
 
@@ -65,7 +65,7 @@ describe('Users Routes', () => {
   });
 
 
-  test('PUT /:id - should successfully update user data', async (t: TestContext) => {
+  test('PUT /:id - should successfully update user data', async () => {
     const token = app.jwt.sign({ sub: 'admin-id', role: 'ADMIN' });
 
     const createResponse = await app.inject({

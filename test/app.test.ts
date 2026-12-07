@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import { buildLoggerOptions } from '../src/app';
+import { buildLoggerOptions, isModuleAvailable } from '../src/app';
 import { build } from './helper';
 
 describe('buildLoggerOptions', () => {
@@ -19,6 +19,19 @@ describe('buildLoggerOptions', () => {
     );
     assert.strictEqual(buildLoggerOptions('error').transport, undefined);
     assert.strictEqual(buildLoggerOptions('error').level, 'error');
+  });
+
+  test('should fall back to plain JSON at debug level when pino-pretty is not installed', () => {
+    // What happens in the Docker image, built with production dependencies only
+    const opts = buildLoggerOptions('debug', false);
+
+    assert.strictEqual(opts.level, 'debug');
+    assert.strictEqual(opts.transport, undefined);
+  });
+
+  test('isModuleAvailable - should tell installed modules from missing ones', () => {
+    assert.strictEqual(isModuleAvailable('pino-pretty'), true);
+    assert.strictEqual(isModuleAvailable('a-module-that-is-not-installed'), false);
   });
 });
 

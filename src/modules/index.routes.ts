@@ -1,5 +1,5 @@
 import { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { FastifyInstance } from "fastify";
 import { publicSchema, secureSchema } from "./index.schema";
 
 const indexRoutes: FastifyPluginAsyncTypebox = async (
@@ -10,7 +10,7 @@ const indexRoutes: FastifyPluginAsyncTypebox = async (
     {
       schema: publicSchema
     },
-    async function (request: FastifyRequest, reply: FastifyReply) {
+    async function () {
       return {
         message: 'This is a simple example of item returned by your APIs'
       };
@@ -23,7 +23,7 @@ const indexRoutes: FastifyPluginAsyncTypebox = async (
       preHandler: [fastify.checkToken],
       schema: secureSchema
     },
-    async function (request: FastifyRequest, reply: FastifyReply) {
+    async function () {
       return {
         message:
           'Access to protected resource granted! This protected resource is displayed when the token is successfully provided.'
