@@ -17,6 +17,8 @@ An API Boilerplate to create a ready-to-use REST API in seconds with Fastify + K
 npm install
 ```
 
+`.npmrc` sets `min-release-age=7`: npm only installs versions published at least 7 days ago.
+
 Set Environment for secret key JWT and other configurations
 
 ```sh
@@ -135,6 +137,7 @@ scrape_configs:
 - `GET /api/users` returns one page at a time: `page` (default `1`) and `limit` (default `20`,
   maximum `100`). The response body is still an array of users, the total number of users is in
   the `X-Total-Count` response header.
+- Connection, request and keep-alive timeouts are set in `src/app.ts`.
 
 ```sh
 curl -i -H "Authorization: Bearer <token>" "http://localhost:3000/api/users?page=2&limit=50"

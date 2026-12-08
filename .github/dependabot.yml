@@ -5,6 +5,10 @@ updates:
   schedule:
     interval: daily
     time: "13:00"
+  # Same delay as min-release-age in .npmrc: a version is proposed only once it
+  # has been published for 7 days.
+  cooldown:
+    default-days: 7
   open-pull-requests-limit: 10
   groups:
     commitlint-dependencies:
