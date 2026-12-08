@@ -5,11 +5,14 @@ import {
   FastifyPluginAsync,
   FastifyReply,
   FastifyRequest,
-  FastifyServerOptions
+  FastifyHttpOptions
 } from 'fastify';
+import type { Server } from 'node:http';
 
+// FastifyHttpOptions is FastifyServerOptions plus `http`, the options of the
+// Node.js HTTP server (used below for `headersTimeout`).
 export interface AppOptions
-  extends FastifyServerOptions,
+  extends FastifyHttpOptions<Server>,
     Partial<AutoloadPluginOptions> {}
 
 /** True when the module can be loaded from this installation. */
@@ -61,7 +64,13 @@ export const options: AppOptions = {
     customOptions: {
       removeAdditional: 'all'
     }
-  }
+  },
+  connectionTimeout: 120_000,
+  requestTimeout: 60_000,
+  http: {
+    headersTimeout: 15_000
+  },
+  keepAliveTimeout: 72_000
 };
 
 const app: FastifyPluginAsync<AppOptions> = async (
