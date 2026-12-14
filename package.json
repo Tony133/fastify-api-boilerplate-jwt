@@ -31,7 +31,7 @@
     "@fastify/autoload": "^6.6.0",
     "@fastify/basic-auth": "^6.3.1",
     "@fastify/cors": "^11.4.3",
-    "@fastify/helmet": "^13.2.0",
+    "@fastify/helmet": "^13.2.1",
     "@fastify/jwt": "^10.2.9",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/sensible": "^6.0.8",
