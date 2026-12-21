@@ -62,7 +62,7 @@
     "oxlint": "^1.97.0",
     "pino-pretty": "^13.2.0",
     "tslib": "^2.9.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "~7.0.2"
   },
   "commitlint": {
