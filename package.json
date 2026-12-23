@@ -39,7 +39,7 @@
     "@fastify/swagger-ui": "^6.1.5",
     "@fastify/type-provider-typebox": "^6.3.1",
     "@fastify/under-pressure": "^9.2.2",
-    "argon2": "^0.45.2",
+    "argon2": "^0.45.3",
     "close-with-grace": "^2.5.0",
     "env-schema": "^8.0.2",
     "fastify": "^5.12.10",
