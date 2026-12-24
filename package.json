@@ -44,7 +44,7 @@
     "env-schema": "^8.0.2",
     "fastify": "^5.12.10",
     "fastify-plugin": "^6.0.1",
-    "kysely": "^0.29.9",
+    "kysely": "^0.29.10",
     "nodemailer": "^10.6.7",
     "pg": "^8.23.1",
     "typebox": "^1.4.9"
