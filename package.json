@@ -47,7 +47,7 @@
     "kysely": "^0.29.10",
     "nodemailer": "^10.6.7",
     "pg": "^8.23.1",
-    "typebox": "^1.4.9"
+    "typebox": "^1.4.10"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
